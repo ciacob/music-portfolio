@@ -44,33 +44,14 @@ function t(field, lang) {
 }
 
 /**
- * Return a script snippet that reads the "lang" cookie and redirects
- * to the equivalent page in the preferred language if the path doesn't
- * already start with that language segment.
+ * The page script of the language picker: a click stores the language in the "lang" cookie and goes to the same
+ * page in it (statico's tools.i18n.switchScript). The root page's redirect is prepareIndex's arrivalScript.
  *
  * @param {string[]} languages
- * @param {string}   defaultLang
  * @returns {string}
  */
 function getLangSwitcherScript(languages) {
-  return `(function(){
-  function setCookie(n,v,days){var d=new Date();d.setTime(d.getTime()+days*864e5);document.cookie=n+'='+v+';expires='+d.toUTCString()+';path=/';}
-  var supported=${JSON.stringify(languages)};
-  var segs=window.location.pathname.split('/');
-  var langIdx=-1;
-  for(var i=0;i<segs.length;i++){if(supported.indexOf(segs[i])!==-1){langIdx=i;break;}}
-  document.querySelectorAll('[data-lang-switch]').forEach(function(el){
-    el.addEventListener('click',function(e){
-      e.preventDefault();
-      var target=el.getAttribute('data-lang-switch');
-      setCookie('lang',target,365);
-      if(langIdx!==-1){
-        var next=segs.slice();next[langIdx]=target;
-        window.location.href=next.join('/');
-      }
-    });
-  });
-})();`.trim();
+  return tools.i18n.switchScript(languages);
 }
 
 // ---------------------------------------------------------------------------
@@ -448,7 +429,7 @@ function prepareIndex() {
 
   return {
     siteTitle:       t(commons.site.title, defaultLang),
-    supportedLangs:  JSON.stringify(languages),
+    arrivalScript:   tools.i18n.arrivalScript(languages, defaultLang),
     defaultLang,
     noScriptMessage: 'Please choose your language:',
     noScriptLinks,

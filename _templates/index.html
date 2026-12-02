@@ -8,34 +8,7 @@
 </head>
 <body>
   <script>
-  (function () {
-    var supported = {{current.supportedLangs}};
-    var defaultLang = '{{current.defaultLang}}';
-
-    function getCookie(n) {
-      var m = document.cookie.match(new RegExp('(^| )' + n + '=([^;]+)'));
-      return m ? decodeURIComponent(m[2]) : null;
-    }
-
-    function getBrowserLang() {
-      var raw = (navigator.language || navigator.userLanguage || '').toLowerCase();
-      // Try exact match first (e.g. "ro"), then prefix (e.g. "ro-RO" → "ro")
-      for (var i = 0; i < supported.length; i++) {
-        if (raw === supported[i]) return supported[i];
-      }
-      for (var j = 0; j < supported.length; j++) {
-        if (raw.indexOf(supported[j]) === 0) return supported[j];
-      }
-      return null;
-    }
-
-    var lang = getCookie('lang');
-    if (!lang || supported.indexOf(lang) === -1) {
-      lang = getBrowserLang() || defaultLang;
-    }
-
-    window.location.replace(lang + '/home.html');
-  })();
+{{current.arrivalScript}}
   </script>
 
   <noscript>
