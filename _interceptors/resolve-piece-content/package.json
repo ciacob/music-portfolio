@@ -1,7 +1,0 @@
-{
-  "name": "resolve-piece-content",
-  "type": "commonjs",
-  "dependencies": {
-    "marked": "^18.0.4"
-  }
-}

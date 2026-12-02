@@ -1,334 +1,82 @@
 'use strict';
 
-const { describe, it, before, after } = require('node:test');
+/**
+ * Tests for resolve-piece-content: which values it renders (the two text fields of an assembled piece page), and
+ * that it renders them through statico's Markdown built-in (tools.markdown). How a value is rendered is statico's,
+ * and tested there (statico/test/builtins/markdown.test.js). Run: node --test (in this folder).
+ */
+
+const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const fsp    = require('fs/promises');
-const path   = require('path');
-const os     = require('os');
 
-const {
-  classify,
-  processField,
-  resolveSafePath,
-  isAssembledPiece,
-  renderMd,
-  transform,
-  CATEGORY,
-} = require('./transformation');
+const { isAssembledPiece, transform } = require('./transformation');
 
-// ---------------------------------------------------------------------------
-// classify
-// ---------------------------------------------------------------------------
+/** tools as statico gives them, with a stand-in Markdown built-in that marks what it was handed. */
+function toolsWith(lines = []) {
+  return {
+    log: line => lines.push(line),
+    markdown: {
+      auto: value => `<md>${value}</md>`,
+      classify: () => 'inline-md',
+    },
+  };
+}
 
-describe('classify', () => {
-
-  // inline HTML
-  it('classifies string with <p> as inline HTML', () => {
-    assert.equal(classify('<p>Hello world</p>'), CATEGORY.INLINE_HTML);
-  });
-  it('classifies string with <strong> as inline HTML', () => {
-    assert.equal(classify('Some <strong>bold</strong> text'), CATEGORY.INLINE_HTML);
-  });
-  it('does NOT classify bare <br> as inline HTML', () => {
-    assert.notEqual(classify('Line one<br>Line two'), CATEGORY.INLINE_HTML);
-  });
-  it('does NOT classify <br/> as inline HTML', () => {
-    assert.notEqual(classify('Line one<br/>Line two'), CATEGORY.INLINE_HTML);
-  });
-  it('does NOT classify <br /> as inline HTML', () => {
-    assert.notEqual(classify('Line one<br />Line two'), CATEGORY.INLINE_HTML);
-  });
-
-  // HTML file path
-  it('classifies path ending in .html as HTML file', () => {
-    assert.equal(classify('contents/text/bio.html'), CATEGORY.HTML_FILE);
-  });
-  it('classifies root-relative .html path as HTML file', () => {
-    assert.equal(classify('/contents/text/bio.html'), CATEGORY.HTML_FILE);
-  });
-  it('classifies .html path with trailing whitespace as HTML file', () => {
-    assert.equal(classify('contents/text/bio.html  '), CATEGORY.HTML_FILE);
-  });
-  it('does NOT classify multiline string ending in .html as HTML file', () => {
-    assert.notEqual(classify('Some text\ncontents/bio.html'), CATEGORY.HTML_FILE);
-  });
-
-  // MD file path
-  it('classifies path ending in .md as MD file', () => {
-    assert.equal(classify('contents/text/notes-en.md'), CATEGORY.MD_FILE);
-  });
-  it('classifies root-relative .md path as MD file', () => {
-    assert.equal(classify('/contents/pieces/fulgura/notes.md'), CATEGORY.MD_FILE);
-  });
-  it('does NOT classify multiline string ending in .md as MD file', () => {
-    assert.notEqual(classify('Some text\ncontents/notes.md'), CATEGORY.MD_FILE);
-  });
-
-  // inline MD
-  it('classifies plain text as inline MD', () => {
-    assert.equal(classify('Just some plain text'), CATEGORY.INLINE_MD);
-  });
-  it('classifies TBD as inline MD', () => {
-    assert.equal(classify('TBD'), CATEGORY.INLINE_MD);
-  });
-  it('classifies MD with formatting as inline MD', () => {
-    assert.equal(classify('# Heading\n\nSome **bold** text.'), CATEGORY.INLINE_MD);
-  });
-  it('classifies MD link containing .md as inline MD (not a file path)', () => {
-    assert.equal(classify('See [notes](contents/notes.md) for details'), CATEGORY.INLINE_MD);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// resolveSafePath
-// ---------------------------------------------------------------------------
-
-describe('resolveSafePath', () => {
-  const siteRoot = '/site/root';
-
-  it('resolves a relative path within site root', () => {
-    const result = resolveSafePath('contents/text/bio.md', siteRoot);
-    assert.equal(result, '/site/root/contents/text/bio.md');
-  });
-
-  it('resolves a root-relative path by stripping leading slash', () => {
-    const result = resolveSafePath('/contents/text/bio.md', siteRoot);
-    assert.equal(result, '/site/root/contents/text/bio.md');
-  });
-
-  it('throws when path escapes site root via ../', () => {
-    assert.throws(
-      () => resolveSafePath('../../other-site/secret.md', siteRoot),
-      /outside the site root/
-    );
-  });
-
-  it('throws when deeply nested path traverses outside site root', () => {
-    assert.throws(
-      () => resolveSafePath('contents/../../../../../../other-site/secret.md', siteRoot),
-      /outside the site root/
-    );
-  });
-
-  it('allows path equal to site root itself', () => {
-    assert.doesNotThrow(() => resolveSafePath('.', siteRoot));
-  });
-});
-
-// ---------------------------------------------------------------------------
-// isAssembledPiece
-// ---------------------------------------------------------------------------
+function run(value, tools = toolsWith()) {
+  const output = { response: true };
+  transform({ template: 'piece.html', value }, output, tools);
+  return output.response;
+}
 
 describe('isAssembledPiece', () => {
-  it('returns true for object with pieceNotes and pieceSummary', () => {
-    assert.ok(isAssembledPiece({ pieceNotes: '<p>Notes</p>', pieceSummary: '<p>Summary</p>' }));
+  it('is an object with both pieceNotes and pieceSummary', () => {
+    assert.equal(isAssembledPiece({ pieceNotes: '', pieceSummary: '' }), true);
+    assert.equal(isAssembledPiece({ pieceNotes: '' }), false);
+    assert.equal(isAssembledPiece({ pieceSummary: '' }), false);
   });
-  it('returns false for object missing pieceNotes', () => {
-    assert.equal(isAssembledPiece({ pieceSummary: '<p>Summary</p>' }), false);
-  });
-  it('returns false for object missing pieceSummary', () => {
-    assert.equal(isAssembledPiece({ pieceNotes: '<p>Notes</p>' }), false);
-  });
-  it('returns false for null', () => {
+
+  it('is not null, an array, a string, or a raw piece', () => {
     assert.equal(isAssembledPiece(null), false);
-  });
-  it('returns false for array', () => {
     assert.equal(isAssembledPiece([]), false);
-  });
-  it('returns false for string', () => {
-    assert.equal(isAssembledPiece('hello'), false);
-  });
-  it('returns false for a raw piece object (slug/summary/programNotes)', () => {
+    assert.equal(isAssembledPiece('piece'), false);
     assert.equal(isAssembledPiece({ slug: 'x', summary: {}, programNotes: {} }), false);
   });
 });
 
-// ---------------------------------------------------------------------------
-// processField — uses temp files for file-based cases
-// ---------------------------------------------------------------------------
-
-describe('processField', () => {
-  let tmpDir;
-
-  before(async () => {
-    tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'statico-rpc-'));
-    await fsp.writeFile(path.join(tmpDir, 'notes.html'), '<p>HTML content</p>', 'utf8');
-    await fsp.writeFile(path.join(tmpDir, 'notes.md'), '# MD heading\n\nMD content.', 'utf8');
-  });
-
-  after(async () => {
-    await fsp.rm(tmpDir, { recursive: true, force: true });
-  });
-
-  it('passes through inline HTML unchanged', () => {
-    const input = '<p>Hello <strong>world</strong></p>';
-    assert.equal(processField(input, tmpDir), input);
-  });
-
-  it('reads HTML file and substitutes content', () => {
-    const result = processField('notes.html', tmpDir);
-    assert.ok(result.includes('<p>HTML content</p>'), result);
-  });
-
-  it('reads MD file, renders to HTML, and substitutes', () => {
-    const result = processField('notes.md', tmpDir);
-    assert.ok(result.includes('<h1>MD heading</h1>'), result);
-    assert.ok(result.includes('<p>MD content.</p>'), result);
-  });
-
-  it('renders inline MD to HTML', () => {
-    const result = processField('# Inline\n\nSome text.', tmpDir);
-    assert.ok(result.includes('<h1>Inline</h1>'), result);
-  });
-
-  it('renders TBD as inline MD (produces paragraph)', () => {
-    const result = processField('TBD', tmpDir);
-    assert.ok(result.includes('TBD'), result);
-  });
-
-  it('throws for missing HTML file', () => {
-    assert.throws(
-      () => processField('nonexistent.html', tmpDir),
-      /HTML file not found/
-    );
-  });
-
-  it('throws for missing MD file', () => {
-    assert.throws(
-      () => processField('nonexistent.md', tmpDir),
-      /MD file not found/
-    );
-  });
-
-  it('throws for path escaping site root', () => {
-    assert.throws(
-      () => processField('../../escape.md', tmpDir),
-      /outside the site root/
-    );
-  });
-
-  it('resolves root-relative path correctly', () => {
-    // /notes.html should resolve to tmpDir/notes.html
-    const result = processField('/notes.html', tmpDir);
-    assert.ok(result.includes('<p>HTML content</p>'), result);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// transform
-// ---------------------------------------------------------------------------
-
 describe('transform', () => {
-  let tmpDir;
-
-  before(async () => {
-    tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'statico-rpc-tr-'));
-    await fsp.writeFile(
-      path.join(tmpDir, 'notes-en.md'),
-      '# English notes\n\nSome content.',
-      'utf8'
-    );
+  it('lets values that are not piece pages through', () => {
+    assert.equal(run({ title: 'hello' }), true);
+    assert.equal(run('just a string'), true);
+    assert.equal(run(null), true);
   });
 
-  after(async () => {
-    await fsp.rm(tmpDir, { recursive: true, force: true });
+  it('renders the two text fields through tools.markdown, nothing else', () => {
+    const page = { pieceTitle: '# Title', pieceSummary: 'summary', pieceNotes: 'notes' };
+    assert.deepEqual(run(page), { pieceTitle: '# Title', pieceSummary: '<md>summary</md>', pieceNotes: '<md>notes</md>' });
   });
 
-  // Save and restore CWD around each test that needs it
-  let savedCwd;
-  before(() => { savedCwd = process.cwd(); });
-  after(() => { process.chdir(savedCwd); });
-
-  it('passes through non-piece values unchanged', () => {
-    const output = {};
-    transform({ 'template': 'x.html', 'value': { title: 'hello' } }, output, { log: () => {} });
-    assert.equal(output.response, true);
+  it('leaves an empty field as it is', () => {
+    assert.deepEqual(run({ pieceSummary: null, pieceNotes: '' }), { pieceSummary: null, pieceNotes: '' });
   });
 
-  it('passes through string values unchanged', () => {
-    const output = {};
-    transform({ 'template': 'x.html', 'value': 'just a string' }, output, { log: () => {} });
-    assert.equal(output.response, true);
+  it('does not change the value it was given', () => {
+    const page = { pieceSummary: 'summary', pieceNotes: 'notes', nested: { a: 1 } };
+    const result = run(page);
+    assert.deepEqual(page, { pieceSummary: 'summary', pieceNotes: 'notes', nested: { a: 1 } });
+    assert.notEqual(result.nested, page.nested);
   });
 
-  it('passes through null unchanged', () => {
-    const output = {};
-    transform({ 'template': 'x.html', 'value': null }, output, { log: () => {} });
-    assert.equal(output.response, true);
+  it('logs what each field was taken for', () => {
+    const lines = [];
+    run({ pieceSummary: 'summary', pieceNotes: 'notes' }, toolsWith(lines));
+    assert.deepEqual(lines, ['  [resolve-piece-content] pieceSummary → inline-md',
+      '  [resolve-piece-content] pieceNotes → inline-md']);
   });
 
-  it('processes inline MD fields on an assembled piece page object', () => {
-    const page = {
-      pieceTitle: 'Test',
-      pieceSummary: '# Summary\n\nA paragraph.',
-      pieceNotes: 'TBD',
-    };
-    const output = {};
-    transform({ 'template': 'piece.html', 'value': page }, output, { log: () => {} });
-    assert.ok(typeof output.response === 'object');
-    assert.ok(output.response.pieceSummary.includes('<h1>Summary</h1>'), output.response.pieceSummary);
-  });
-
-  it('leaves falsy fields untouched', () => {
-    const page = {
-      pieceTitle: 'Test',
-      pieceSummary: null,
-      pieceNotes: '',
-    };
-    const output = {};
-    transform({ 'template': 'piece.html', 'value': page }, output, { log: () => {} });
-    assert.equal(output.response.pieceSummary, null);
-    assert.equal(output.response.pieceNotes, '');
-  });
-
-  it('leaves inline HTML fields untouched', () => {
-    const html = '<p>Already <strong>HTML</strong>.</p>';
-    const page = {
-      pieceTitle: 'Test',
-      pieceSummary: html,
-      pieceNotes: 'TBD',
-    };
-    const output = {};
-    transform({ 'template': 'piece.html', 'value': page }, output, { log: () => {} });
-    assert.equal(output.response.pieceSummary, html);
-  });
-
-  it('does not mutate the original value object', () => {
-    const page = {
-      pieceTitle: 'Test',
-      pieceSummary: '# Heading',
-      pieceNotes: 'TBD',
-    };
-    const original = JSON.stringify(page);
-    const output = {};
-    transform({ 'template': 'piece.html', 'value': page }, output, { log: () => {} });
-    assert.equal(JSON.stringify(page), original);
-  });
-
-  it('reads an MD file when field contains a .md path', () => {
-    process.chdir(tmpDir);
-    const page = {
-      pieceTitle: 'Test',
-      pieceSummary: 'notes-en.md',
-      pieceNotes: 'TBD',
-    };
-    const output = {};
-    transform({ 'template': 'piece.html', 'value': page }, output, { log: () => {} });
-    assert.ok(output.response.pieceSummary.includes('<h1>English notes</h1>'),
-      output.response.pieceSummary);
-  });
-
-  it('throws a descriptive error for a missing file', () => {
-    process.chdir(tmpDir);
-    const page = {
-      pieceTitle: 'Test',
-      pieceSummary: 'nonexistent.md',
-      pieceNotes: 'TBD',
-    };
-    const output = {};
-    assert.throws(
-      () => transform({ 'template': 'piece.html', 'value': page }, output, { log: () => {} }),
-      /pieceSummary/
-    );
+  it('names the field when rendering fails', () => {
+    const tools = toolsWith();
+    tools.markdown.auto = () => { throw new Error('File not found: "x.md"'); };
+    assert.throws(() => run({ pieceSummary: 'x.md', pieceNotes: '' }, tools),
+      /\[resolve-piece-content\] Failed processing "pieceSummary": File not found/);
   });
 });
