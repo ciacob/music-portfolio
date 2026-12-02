@@ -33,17 +33,14 @@ function readJson(siteRoot, relativePath) {
 // ---------------------------------------------------------------------------
 
 /**
- * Resolve a localised string field.
- * Falls back: requested lang → 'en' → first available value.
+ * A localised field in a language (falling back to English, then to its first value): statico's tools.i18n.t.
  *
  * @param {object|string} field   e.g. { en: "Hello", ro: "Bună" } or a plain string
  * @param {string}        lang    e.g. "en"
  * @returns {string}
  */
 function t(field, lang) {
-  if (!field) return '';
-  if (typeof field === 'string') return field;
-  return field[lang] ?? field['en'] ?? Object.values(field)[0] ?? '';
+  return tools.i18n.t(field, lang);
 }
 
 /**
