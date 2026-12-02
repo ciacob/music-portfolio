@@ -165,7 +165,7 @@
         {
           "_comment": "PIECE PAGES",
           "type": "loop",
-          "collection": "{{fn:utils.loadPieces(contents/pieces)}}",
+          "collection": "{{fn:statico.loadJsonDir(contents/pieces)}}",
           "as": "piece",
           "parallel": false,
           "steps": [

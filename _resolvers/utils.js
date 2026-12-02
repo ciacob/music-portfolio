@@ -10,6 +10,9 @@
 const fs   = require('fs');
 const path = require('path');
 
+// statico's tools (its built-ins: tools.json, tools.markdown...), handed over when statico loads this file
+let tools = null;
+
 // ---------------------------------------------------------------------------
 // Core helper: safe site-relative file resolution
 // (mirrors the pattern from the scaffolded utils.js — always use this
@@ -76,30 +79,6 @@ function getLangSwitcherScript(languages) {
 // ---------------------------------------------------------------------------
 // Piece registry
 // ---------------------------------------------------------------------------
-
-/**
- * Load all piece JSON files from a directory and return them as an array.
- * Files that cannot be parsed are skipped with a console warning.
- *
- * @param {string} piecesDir   Absolute or relative path to contents/pieces/
- * @returns {object[]}
- */
-function loadPieces(piecesDir) {
-  const abs = siteFile(piecesDir);
-  if (!fs.existsSync(abs)) return [];
-
-  return fs.readdirSync(abs)
-    .filter(f => f.endsWith('.json'))
-    .map(f => {
-      try {
-        return JSON.parse(fs.readFileSync(siteFile(abs, f), 'utf8'));
-      } catch (e) {
-        console.warn(`[utils] Could not parse piece file "${f}": ${e.message}`);
-        return null;
-      }
-    })
-    .filter(Boolean);
-}
 
 /**
  * Return up to N most recent finished pieces, sorted by completedOn descending.
@@ -494,30 +473,27 @@ function prepare404() {
   };
 }
 
-module.exports = {
-  utils: {
-    t,
-    getLangSwitcherScript,
-    loadPieces,
-    getRecentPieces,
-    getFeaturedItem,
-    getTagLabel,
-    resolvePieceTags,
-    buildNavItems,
-    buildLangPickerItems,
-    buildFooterSections,
-    buildContactMeans,
-    buildDirectoryItems,
-    buildTagFilters,
-    buildRecentItems,
-    buildFeaturedItems,
-    buildImprintRows,
-    buildPieceTags,
-    buildDate,
-    stateLabel,
-    pieceOutPath,
-    pieceCtxKey,
-  },
+const utils = {
+  t,
+  getLangSwitcherScript,
+  getRecentPieces,
+  getFeaturedItem,
+  getTagLabel,
+  resolvePieceTags,
+  buildNavItems,
+  buildLangPickerItems,
+  buildFooterSections,
+  buildContactMeans,
+  buildDirectoryItems,
+  buildTagFilters,
+  buildRecentItems,
+  buildFeaturedItems,
+  buildImprintRows,
+  buildPieceTags,
+  buildDate,
+  stateLabel,
+  pieceOutPath,
+  pieceCtxKey,
 };
 
 // ---------------------------------------------------------------------------
@@ -598,7 +574,7 @@ function prepareShared(lang) {
  */
 function prepareHome(lang) {
   const commons  = JSON.parse(fs.readFileSync('contents/commons.json', 'utf8'));
-  const pieces   = loadPieces('contents/pieces');
+  const pieces   = tools.json.loadDir('contents/pieces');
   const recent   = getRecentPieces(pieces, 3);
   const h        = commons.home;
   const shared   = prepareShared(lang);
@@ -634,7 +610,7 @@ function prepareHome(lang) {
  */
 function prepareDirectory(lang) {
   const commons  = JSON.parse(fs.readFileSync('contents/commons.json', 'utf8'));
-  const pieces   = loadPieces('contents/pieces');
+  const pieces   = tools.json.loadDir('contents/pieces');
   const allTags  = loadTags('contents/tags.json');
   const p        = commons.portfolio;
   const shared   = prepareShared(lang);
@@ -820,8 +796,8 @@ function pageOutPath(pagePath, lang) {
   return `${lang}/${pagePath}.html`;
 }
 
-// Patch module.exports to include the new functions
-Object.assign(module.exports.utils, {
+// Add the page preparers
+Object.assign(utils, {
   prepareShared,
   prepareHome,
   prepareDirectory,
@@ -833,3 +809,9 @@ Object.assign(module.exports.utils, {
   prepareIndex,
   prepare404,
 });
+
+// statico calls this once with its tools, and registers the `utils` namespace
+module.exports = given => {
+  tools = given;
+  return { utils };
+};
